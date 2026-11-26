@@ -23,7 +23,7 @@ token = DefaultAzureCredential().get_token("https://cognitiveservices.azure.com/
 
 ## To access the photo
 import base64
-IMAGE_NAME = "tortoise1.png"  # the only place to change the photo name
+IMAGE_NAME = "tortoise4.png"  # the only place to change the photo name
 
 
 ## To make sure the photo fit into the model limits 
@@ -35,8 +35,9 @@ MAX_BYTES = 16 * 1024 * 1024  # 16 MiB
 
 def main():
     image_path = Path(__file__).parent / IMAGE_NAME
-    image_data, image_format = prepare_image(image_path)   # always ("...", "jpeg")
-    asset_name = f"{image_path.stem}.jpg"                   # tortoise8.png -> tortoise8.jpg
+    image_data, image_format = prepare_image(image_path)
+    extension = "png" if image_format == "png" else "jpg"
+    asset_name = f"{image_path.stem}.{extension}"                  # tortoise8.png -> tortoise8.jpg
     body = {
         "model": deployment,
         "state": f"Photo of the tortoise: image:{asset_name}",
@@ -50,10 +51,10 @@ def main():
         "questions": {
             "on_its_back": {
                 "type": "noul",
-                "instructions": "Is the tortoise in the photo lying on its back (upside down)?",
+                "instructions": "Is the tortoise flipped over (on its back or tipped onto its side) and unable to walk?",
                 "criteria": {
-                    "true": "The flat belly shell faces up; legs or head point upward",
-                    "false": "The domed top shell faces up, or no tortoise is visible",
+                    "true": "Legs point up or sideways into the air, the belly shell is visible, or the tortoise is tipped over",
+                    "false": "The tortoise stands on its legs with its feet on the ground and the domed shell on top",
                 },
             }
         },
@@ -78,6 +79,12 @@ def main():
 def prepare_image(path: Path) -> tuple[str, str]:
     """Return (base64_data, format) for an image that meets the model's limits."""
     img = Image.open(path)
+    keep_png = img.format == "PNG"          
+    img = ImageOps.exif_transpose(img)      # Apply the phone's rotation)
+    if keep_png:                            
+        img = img.convert("RGBA")           
+    else:                                   
+        img = img.convert("RGB")            
     
     # Shrink if too big, enlarge if too small, keeping proportions
     w, h = img.size
@@ -90,9 +97,17 @@ def prepare_image(path: Path) -> tuple[str, str]:
     # Very long or very thin photos: add white margins to reach 280 px
     w, h = img.size
     if w < MIN_SIDE or h < MIN_SIDE:
-        canvas = Image.new("RGB", (max(w, MIN_SIDE), max(h, MIN_SIDE)), "white")
+        canvas = Image.new(img.mode, (max(w, MIN_SIDE), max(h, MIN_SIDE)), "white")
         canvas.paste(img, ((canvas.width - w) // 2, (canvas.height - h) // 2))
         img = canvas
+
+    # PNG stays PNG
+    if keep_png:
+        buffer = io.BytesIO()
+        img.save(buffer, format="PNG", optimize=True)
+        data = buffer.getvalue()
+        if len(data) <= MAX_BYTES:
+            return base64.b64encode(data).decode("ascii"), "png"
 
     # Save as JPEG, lowering quality only if the file is still over 16 MiB
     quality = 90
