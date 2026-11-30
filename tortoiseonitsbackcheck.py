@@ -11,6 +11,10 @@ import requests
 from dotenv import load_dotenv
 from azure.identity import DefaultAzureCredential
 
+import shutil
+import time
+from datetime import datetime
+
 ## To access the model
 load_dotenv(Path(__file__).parent / ".env")
     # The decision API uses the resource endpoint, not the project endpoint
@@ -23,7 +27,7 @@ token = DefaultAzureCredential().get_token("https://cognitiveservices.azure.com/
 
 ## To access the photo
 import base64
-IMAGE_NAME = "tortoise4.png"  # the only place to change the photo name
+IMAGE_NAME = "tortoise7.png"  # the only place to change the photo name
 
 
 ## To make sure the photo fit into the model limits 
@@ -31,6 +35,31 @@ import io
 from PIL import Image, ImageOps
 MIN_SIDE, MAX_SIDE = 280, 1568
 MAX_BYTES = 16 * 1024 * 1024  # 16 MiB
+
+
+
+## To send the alert (via a OneDrive folder watched by Power Automate)
+ALERT_THRESHOLD = 0.5            # same threshold you use today
+COOLDOWN_SECONDS = 15 * 60       # at most one alert every 15 minutes
+ONEDRIVE = ONEDRIVE = Path(os.environ["ONEDRIVE"])
+ALERT_DIR = ONEDRIVE / "TortoiseAlerts"
+LAST_ALERT_FILE = ALERT_DIR / ".last_alert"
+
+def send_alert(image_path: Path, p: float):
+    """Copy the photo into OneDrive/TortoiseAlerts -> Power Automate sends email + phone notification."""
+    try:
+        if time.time() - float(LAST_ALERT_FILE.read_text()) < COOLDOWN_SECONDS:
+            print("🔕 Alert already sent recently, skipping.")
+            return
+    except (FileNotFoundError, ValueError):
+        pass  # no previous alert
+
+    ALERT_DIR.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+    dest = ALERT_DIR / f"ON_ITS_BACK_{round(p * 100)}pct_{stamp}{image_path.suffix}"
+    shutil.copy2(image_path, dest)
+    LAST_ALERT_FILE.write_text(str(time.time()))
+    print(f"🚨 Alert sent → {dest.name}")
 
 
 def main():
@@ -72,7 +101,11 @@ def main():
 
     p = response.json()["answers"]["on_its_back"]["noul"]
     print(f"Probability the tortoise is on its back: {p:.1%}")
-    print("Upside down! 🐢" if p >= 0.5 else "All good, right side up.")
+    if p >= ALERT_THRESHOLD:
+        print("Upside down! 🐢")
+        send_alert(image_path, p)
+    else:
+        print("All good, right side up.")
 
 
 
