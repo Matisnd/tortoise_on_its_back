@@ -1,11 +1,19 @@
-"""
-One-time setup (PowerShell):
-    python -m pip install requests pillow azure-identity
-    az login
-    if you changed model or endpoint --> update the .env file
-"""
+## Install required packages if not already installed
+import subprocess, sys
+try:
+    import requests, PIL, dotenv, azure.identity
+except ImportError:
+    subprocess.check_call([sys.executable, "-m", "pip", "install",
+                           "requests", "pillow", "azure-identity", "python-dotenv"])
+
+
+#Import all necessary modules
 import os
 from pathlib import Path
+
+import base64
+import io
+from PIL import Image, ImageOps
 
 import requests
 from dotenv import load_dotenv
@@ -17,28 +25,23 @@ from datetime import datetime
 
 ## To access the model
 load_dotenv(Path(__file__).parent / ".env")
-    # The decision API uses the resource endpoint, not the project endpoint
 project_endpoint = os.environ["FOUNDRY_PROJECT_ENDPOINT"]
 resource_endpoint = project_endpoint.split("/api/projects")[0].rstrip("/")
 deployment = os.environ["MODEL_DEPLOYMENT_NAME"]
+
 
 ## To access Azure
 token = DefaultAzureCredential().get_token("https://cognitiveservices.azure.com/.default").token
 
 ## To access the photo
-import base64
-IMAGE_NAME = "tortoise7.png"  # the only place to change the photo name
+image_name = os.environ["IMAGE_NAME"]  
 
 
-## To make sure the photo fit into the model limits 
-import io
-from PIL import Image, ImageOps
+## VAriables to make sure the photo fit into the model limits 
 MIN_SIDE, MAX_SIDE = 280, 1568
 MAX_BYTES = 16 * 1024 * 1024  # 16 MiB
 
-
-
-## To send the alert (via a OneDrive folder watched by Power Automate)
+## Variables to send the alert (via a OneDrive folder watched by Power Automate)
 ALERT_THRESHOLD = 0.5            # same threshold you use today
 COOLDOWN_SECONDS = 15 * 60       # at most one alert every 15 minutes
 ONEDRIVE = ONEDRIVE = Path(os.environ["ONEDRIVE"])
@@ -63,7 +66,7 @@ def send_alert(image_path: Path, p: float):
 
 
 def main():
-    image_path = Path(__file__).parent / IMAGE_NAME
+    image_path = Path(__file__).parent / image_name
     image_data, image_format = prepare_image(image_path)
     extension = "png" if image_format == "png" else "jpg"
     asset_name = f"{image_path.stem}.{extension}"                  # tortoise8.png -> tortoise8.jpg
@@ -143,6 +146,7 @@ def prepare_image(path: Path) -> tuple[str, str]:
             return base64.b64encode(data).decode("ascii"), "png"
 
     # Save as JPEG, lowering quality only if the file is still over 16 MiB
+    img = img.convert("RGB")
     quality = 90
     while True:
         buffer = io.BytesIO()
