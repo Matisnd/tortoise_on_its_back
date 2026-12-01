@@ -49,7 +49,7 @@ ALERT_DIR = ONEDRIVE / "TortoiseAlerts"
 LAST_ALERT_FILE = ALERT_DIR / ".last_alert"
 
 def send_alert(image_path: Path, p: float):
-    """Copy the photo into OneDrive/TortoiseAlerts -> Power Automate sends email + phone notification."""
+    """Copy the photo into OneDrive/TortoiseAlerts -> Power Automate sends email notification."""
     try:
         if time.time() - float(LAST_ALERT_FILE.read_text()) < COOLDOWN_SECONDS:
             print("🔕 Alert already sent recently, skipping.")
