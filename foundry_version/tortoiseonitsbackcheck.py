@@ -6,7 +6,6 @@ except ImportError:
     subprocess.check_call([sys.executable, "-m", "pip", "install",
                            "requests", "pillow", "azure-identity", "python-dotenv"])
 
-
 #Import all necessary modules
 import os
 from pathlib import Path
