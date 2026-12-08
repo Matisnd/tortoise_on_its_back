@@ -1,0 +1,6 @@
+path: C:\Users\msandor\Microsoft\______Portfolio Management_____ - General\tortoise_on_its_back\tortoise_dataset
+train: images/train
+val: images/val
+names:
+  0: tortoise_upright
+  1: tortoise_upside_down
